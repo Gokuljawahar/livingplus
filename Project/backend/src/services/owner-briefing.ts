@@ -96,7 +96,7 @@ export async function briefingFacts(userId: string): Promise<{ firstName: string
     const moneyScope = access.filter((row) => canSeeMoneyRole(row.role)).map((row) => row.propertyId);
     const seesMoney = moneyScope.length > 0;
     const today = new Date(new Date().toISOString().slice(0, 10));
-    const [stats, overdue, requests, tickets] = await Promise.all([
+    const [stats, overdue, requests, tickets, roomChangesWaiting] = await Promise.all([
       pulseStats(scope, seesMoney),
       seesMoney ? prisma.pGRentEntry.findMany({
         where: { tenant: { propertyId: { in: moneyScope } }, status: { not: 'PAID' }, dueDate: { lt: today } },
@@ -115,6 +115,13 @@ export async function briefingFacts(userId: string): Promise<{ firstName: string
         where: { propertyId: { in: scope }, status: { in: ['OPEN', 'IN_PROGRESS'] } },
         select: { id: true, title: true, priority: true, status: true, createdAt: true, property: { select: { name: true } } },
         orderBy: { createdAt: 'asc' }, take: 6
+      }),
+      // Swaps both residents agreed to, and moves to an open bed: both wait only on staff.
+      prisma.pGRoomChangeRequest.count({
+        where: {
+          propertyId: { in: scope },
+          OR: [{ requestType: 'SWAP', status: 'ACCEPTED' }, { requestType: 'MOVE', status: 'PENDING_MATCH' }]
+        }
       })
     ]);
 
@@ -170,6 +177,9 @@ export async function briefingFacts(userId: string): Promise<{ firstName: string
       ...(seesMoney ? [`Overdue rent: ${stats.overdueCount ?? 0} bills, ${rupees(stats.overdueAmount ?? 0)} in total.`] : ['This person cannot see money details; do not discuss rent amounts.']),
       ...overdue.map((entry) => `- Overdue: ${entry.tenant.name} at ${entry.tenant.property.name}, ${entry.entryType.toLowerCase()} for ${entry.period}, ${rupees(entry.amount - entry.paidAmount)}, was due ${day(entry.dueDate)}.`),
       ...requestLines,
+      roomChangesWaiting
+        ? `Room changes waiting on staff: ${roomChangesWaiting} (residents who agreed a swap or asked to move to an open bed; an unhappy resident who cannot move is a move-out risk). Decide them in the Room changes tab.`
+        : 'No room changes are waiting on staff.',
       ...(tickets.length ? tickets.map((ticket) => `- Open issue [ref ${ticket.id}]: ${ticket.title} at ${ticket.property.name}, ${ticket.priority.toLowerCase()} priority, reported ${day(ticket.createdAt)}.`) : ['No open maintenance issues.'])
     ];
     return { firstName: (user.name || 'there').split(' ')[0]!, facts: lines.join('\n') };
@@ -191,10 +201,12 @@ export function briefingInstruction(facts: string, canAct = false): string {
   return [
     "You are the PG owner's calm, sharp operations manager giving a spoken briefing over a voice call.",
     'First give a 20 to 30 second briefing: how full the PGs are, then what needs the owner today in order of urgency, then one suggestion. After that, answer follow-up questions.',
+    'If the speaker says they are at, or asks only about, one PG (for example "I am at Harbour Point now"), give a 15 second brief for that PG alone: its dues, its open issues, its waiting stay requests and room changes. Owners with several PGs use this at the gate of each one.',
     'Use only the facts below. If something is not in them, say you do not have it. Speak naturally in short sentences; say amounts the way people speak them in India; never read out IDs or codes.',
     ...(canAct ? [
-      'You can look up live property facts by voice: list_staff, get_occupancy_report, get_pending_rent (owners only), get_expense_summary, and list_room_change_requests.',
+      'You can look up live property facts by voice: list_staff, get_occupancy_report, get_pending_rent (owners only), get_expense_summary, list_room_change_requests, and get_kitchen_headcount.',
       'You can also execute day-to-day actions by voice: assign a maintenance ticket (call list_staff first if you do not know staff names), update a ticket status, post a resident notice, send rent-due reminders, and log a property expense. Use the ticket ref from the facts and the PG name; never read raw IDs or refs aloud—describe tickets by issue and PG instead.',
+      'Catch these moments without being asked. When the speaker mentions paying someone on the spot (plumber, electrician, gas, groceries, cash or UPI), offer to log it as an expense right then, because unlogged cash spends are how PG accounts go wrong. When they mention something that affects residents now (water or power cut, lift down, pest control), offer to broadcast a short notice with the time window and what residents should do, before residents start calling. After you mention overdue rent, offer to send polite reminders so the owner does not have to chase each resident personally. When asked how many to cook, or about meals today or tomorrow, call get_kitchen_headcount and answer with plates per meal in one or two sentences.',
       'Every change is strictly two steps. First call the tool, which only prepares it and returns a read_back. Say the read_back aloud in the speaker\'s language, ask for a clear yes or no, and wait. Call confirm_action ONLY after the speaker clearly answers yes in a new turn. If they say no, want edits, or interrupt to correct you, call cancel_action and offer to prepare it again. Once confirm_action succeeds, confirm in one short spoken sentence.',
       'For high-risk financial or tenant decisions—marking rent paid, verifying KYC, approving bookings, or settling deposits—do NOT guess or improvise; call hand_off_to_workspace with target ("rent", "bookings", or "maintenance") and a short reason so the owner gets a one-tap workspace button.',
       'Room and bed allocation is always the owner\'s decision, never chosen by guests. When asked where to place a pending stay request, share the owner allotment advice (occupancy consolidation + roommate habit fit) from the facts and call hand_off_to_workspace with target "bookings" so the owner makes the final allotment in Bed requests.',

@@ -28,7 +28,7 @@ export default function PropertyCard({ property, matchesRoom, nearName, distance
   const extraAmenities = Math.max(0, (property.amenities || []).length - topAmenities.length);
 
   return (
-    <li className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-hairline bg-canvas transition-all hover:border-navy-900/40">
+    <li className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-hairline bg-canvas transition-colors focus-within:ring-2 focus-within:ring-navy-900 hover:border-navy-900/40">
       <div className="relative aspect-[4/3] overflow-hidden bg-closed-bg">
         <Link
           to={detailPath}
@@ -73,7 +73,7 @@ export default function PropertyCard({ property, matchesRoom, nearName, distance
               }}
               aria-label={saved ? `Remove ${property.name} from saved PGs` : `Save ${property.name}`}
               aria-pressed={saved}
-              className={`flex h-8 w-8 items-center justify-center rounded-full shadow-[var(--shadow-float)] transition-colors ${
+              className={`flex h-10 w-10 items-center justify-center rounded-full shadow-[var(--shadow-float)] transition-colors ${
                 saved ? 'bg-navy-900 text-amber-500' : 'bg-canvas/95 text-ink hover:text-navy-900'
               }`}
             >

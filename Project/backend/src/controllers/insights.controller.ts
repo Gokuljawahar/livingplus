@@ -14,8 +14,9 @@ import { accessiblePropertyIds, currentUser } from './pg.controller.js';
 import { issueBriefingPass } from '../services/owner-briefing.js';
 import { vibeLiveEnabled } from '../services/vibe-live.js';
 import { aiEnabled, generateStructured } from '../services/ai-provider.js';
-import { cleanVibeAnswers, MONEY_ROLES, rupees } from '@livingplus/shared';
+import { MONEY_ROLES, rupees } from '@livingplus/shared';
 import { LRUCache } from 'lru-cache';
+import { kitchenSignals, platesPerMeal, ruleForecast, type KitchenSignals } from '../services/kitchen-forecast.js';
 
 /** AI answers are reused while their inputs are unchanged; a new payment or order changes the key. */
 const AI_ANSWER_TTL_MS = 6 * 60 * 60 * 1000;
@@ -212,20 +213,9 @@ export const postWeeklyBrief = createWeeklyBriefHandler();
 
 // ---------------------------------------------------------------- kitchen forecast
 
-const MEALS = ['BREAKFAST', 'LUNCH', 'DINNER'] as const;
-type Meal = (typeof MEALS)[number];
 const plateCost = () => Math.max(1, Number(process.env.KITCHEN_PLATE_COST) || 60);
 
-export interface KitchenSignals {
-  date: string;
-  weekday: string;
-  planResidents: number;
-  orders: Record<Meal, number>;
-  lateRisers: number;
-  dayWorkers: number;
-  nightWorkers: number;
-  sameWeekdayOrders: number[];
-}
+export { ruleForecast, type KitchenSignals } from '../services/kitchen-forecast.js';
 
 const forecastSchema = z.object({
   BREAKFAST: z.object({ plates: z.number(), why: z.string() }),
@@ -233,21 +223,6 @@ const forecastSchema = z.object({
   DINNER: z.object({ plates: z.number(), why: z.string() }),
   tip: z.string().describe('One practical tip for the cook, under 20 words')
 });
-
-/** Rule-of-thumb forecast when AI is off. */
-export function ruleForecast(signals: KitchenSignals): z.infer<typeof forecastSchema> {
-  const weekend = signals.weekday === 'Saturday' || signals.weekday === 'Sunday';
-  const plan = signals.planResidents;
-  const breakfast = plan - Math.round(signals.lateRisers * 0.7);
-  const lunch = weekend ? plan - Math.round(plan * 0.3) : plan - Math.round(signals.dayWorkers * 0.8);
-  const dinner = weekend ? plan - Math.round(plan * 0.2) : plan - Math.round(signals.nightWorkers * 0.5);
-  return {
-    BREAKFAST: { plates: breakfast + signals.orders.BREAKFAST, why: signals.lateRisers ? `${signals.lateRisers} late risers usually skip it` : 'Everyone on the plan is usually in' },
-    LUNCH: { plates: lunch + signals.orders.LUNCH, why: weekend ? 'Weekends: many eat out' : signals.dayWorkers ? `${signals.dayWorkers} are at work or college in the day` : 'Most are in for lunch' },
-    DINNER: { plates: dinner + signals.orders.DINNER, why: weekend ? 'Some are out on weekend evenings' : signals.nightWorkers ? `${signals.nightWorkers} work evenings` : 'Dinner is the busiest meal' },
-    tip: 'Keep a little extra rice and dal ready for late arrivals.'
-  };
-}
 
 export interface KitchenForecastDeps {
   forecast?: (signals: KitchenSignals) => Promise<unknown>;
@@ -262,32 +237,8 @@ export function createKitchenForecastHandler(deps: KitchenForecastDeps = {}) {
       const propertyId = String(req.query.propertyId || allowed[0] || '');
       if (!propertyId || !allowed.includes(propertyId)) return res.status(404).json({ message: 'PG not found' });
       const dateText = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : new Date(Date.now() + DAY).toISOString().slice(0, 10);
-      const date = new Date(`${dateText}T00:00:00.000Z`);
-      const weekday = date.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
-
-      const residents = await db.pGTenant.findMany({
-        where: { propertyId, status: { in: ['ACTIVE', 'NOTICE_PERIOD'] }, foodOptOut: false },
-        select: { vibeAnswers: true, bed: { select: { room: { select: { foodIncluded: true, foodCharge: true } } } } }
-      });
-      const onPlan = residents.filter((resident: any) => resident.bed?.room && (resident.bed.room.foodIncluded || (resident.bed.room.foodCharge ?? 0) > 0));
-      const habits = onPlan.map((resident: any) => cleanVibeAnswers(resident.vibeAnswers) ?? {});
-      const orders = await db.pGServiceOrder.groupBy({
-        by: ['slot'], where: { propertyId, type: 'MEAL', forDate: date, status: { not: 'CANCELLED' } }, _sum: { quantity: true }
-      });
-      const ordered = Object.fromEntries(MEALS.map((meal) => [meal, 0])) as Record<Meal, number>;
-      for (const row of orders) if ((MEALS as readonly string[]).includes(row.slot)) ordered[row.slot as Meal] = row._sum.quantity ?? 0;
-      const past = await Promise.all([1, 2, 3, 4].map((weeks) => db.pGServiceOrder.count({
-        where: { propertyId, type: 'MEAL', forDate: new Date(date.getTime() - weeks * 7 * DAY), status: { not: 'CANCELLED' } }
-      })));
-      const signals: KitchenSignals = {
-        date: dateText, weekday,
-        planResidents: onPlan.length,
-        orders: ordered,
-        lateRisers: habits.filter((answers: any) => answers.wake === 2).length,
-        dayWorkers: habits.filter((answers: any) => answers.schedule === 0).length,
-        nightWorkers: habits.filter((answers: any) => answers.schedule === 2).length,
-        sameWeekdayOrders: past
-      };
+      const { optedOut: _optedOut, ...signals } = await kitchenSignals(propertyId, dateText, db);
+      const { weekday } = signals;
 
       let forecast = ruleForecast(signals);
       let ai = false;
@@ -315,11 +266,7 @@ export function createKitchenForecastHandler(deps: KitchenForecastDeps = {}) {
         }
       }
 
-      const meals = MEALS.map((meal) => {
-        const cookingForAll = signals.planResidents + ordered[meal];
-        const plates = Math.max(ordered[meal], Math.min(cookingForAll, Math.round(forecast[meal].plates)));
-        return { meal, plates, cookingForAll, orders: ordered[meal], why: forecast[meal].why.slice(0, 120) };
-      });
+      const meals = platesPerMeal(signals, forecast);
       const platesSaved = meals.reduce((sum, meal) => sum + (meal.cookingForAll - meal.plates), 0);
       res.json({
         propertyId, date: dateText, weekday, ai,

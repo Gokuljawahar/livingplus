@@ -22,7 +22,8 @@ export const VOICE_READ_TOOLS = [
   'get_occupancy_report',
   'get_pending_rent',
   'get_expense_summary',
-  'list_room_change_requests'
+  'list_room_change_requests',
+  'get_kitchen_headcount'
 ] as const;
 
 export const VOICE_WRITE_TOOLS = [

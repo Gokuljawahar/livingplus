@@ -18,7 +18,7 @@ import { sendDueRentReminders } from './pg-rent-reminders.js';
 import { createExpense, listExpenses } from './pg-expenses.js';
 import { notifyWhatsAppTemplate } from './pg-notifications.js';
 import { ACTIVE_RESIDENT_STATUSES, OWN_PROPERTY_BOOKING_MESSAGE, ownPropertyExclusionWhere } from '../utils/resident-search.js';
-import { periodOf } from '../utils/app-time.js';
+import { inAppZone, periodOf } from '../utils/app-time.js';
 import { z } from 'zod';
 import { distanceKm, findLandmark } from '@livingplus/shared';
 import { getPlatformCatalog } from './platform-catalog.js';
@@ -602,7 +602,7 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
   },
 
   list_room_change_requests: {
-    description: 'List room swap and move requests across the caller’s properties, newest first. Staff only; resident phone numbers are never returned.',
+    description: 'List room swap and move requests across the caller’s properties, newest first. A resident waiting on a swap is a move-out risk, so surface waiting requests and point the owner to the Room changes tab to decide. Staff only; resident phone numbers are never returned.',
     schema: toolArgs({ status: z.string().describe('Optional status filter such as ACCEPTED or PENDING_MATCH.').optional() }),
     requiresConfirmation: false,
     roles: ['PG_OWNER', 'PG_WARDEN'],
@@ -835,7 +835,7 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
   },
 
   send_property_notice: {
-    description: 'Post a notice (water cut, cleaning schedule, rule change, festival timings…) to every current resident of one property, in their resident-site notifications. Draft the title and message for the owner first; call this only once they are happy with the exact text.',
+    description: 'Broadcast a notice to every current resident of one property, in their resident-site notifications. Best used the moment something affects residents now: water or power cut, lift down, pest control, gas delay, cleaning drive, festival timings. Write a short title and a message that says what is happening, the time window, and what residents should do. Call this only once the speaker is happy with the exact text.',
     schema: toolArgs({ property_id: z.string(), title: z.string(), message: z.string() }),
     requiresConfirmation: true,
     roles: ['PG_OWNER', 'PG_WARDEN'],
@@ -860,7 +860,7 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
   },
 
   log_expense: {
-    description: 'Record a property expense (food, staff, maintenance, utilities). Only call after the owner explicitly confirmed amount, category and date.',
+    description: 'Record a property expense (food, staff, maintenance, utilities) the moment it is paid, typically cash or UPI paid on the spot to a plumber, electrician, gas supplier or grocer, so it is not forgotten. Only call after the owner explicitly confirmed amount, category and date.',
     schema: toolArgs({ property_id: z.string(), category: z.string().optional(), amount: num(), spent_on: z.string().optional(), note: z.string().optional() }),
     requiresConfirmation: true,
     roles: ['PG_OWNER', 'PG_WARDEN'],
@@ -879,7 +879,7 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
   },
 
   get_expense_summary: {
-    description: 'Totaled expenses by category for the caller’s properties, optionally one month (YYYY-MM).',
+    description: 'Totaled expenses by category for the caller’s properties, optionally one month (YYYY-MM). Use it as a spend check: how much went out this month, which category is unusually high, and whether recent cash payments were logged.',
     schema: toolArgs({ property_id: z.string().optional(), period: z.string().optional() }),
     requiresConfirmation: false,
     roles: ['PG_OWNER', 'PG_WARDEN'],
@@ -888,6 +888,28 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
       if (args.property_id && !actor.propertyIds.includes(String(args.property_id))) throw new Error('FORBIDDEN');
       const { total, byCategory } = await listExpenses(db, scope, typeof args.period === 'string' ? args.period : undefined);
       return { total, by_category: byCategory, period: (typeof args.period === 'string' && args.period) || 'all' };
+    }
+  },
+
+  get_kitchen_headcount: {
+    description: 'How many plates the kitchen should cook for breakfast, lunch and dinner at one PG today or tomorrow: residents on the food plan, residents who opted out, extra plates already booked, and the expected plates per meal with a short reason. For the warden or kitchen-in-charge asking hands-free while cooking.',
+    schema: toolArgs({ property_id: z.string(), day: z.enum(['today', 'tomorrow']).optional() }),
+    requiresConfirmation: false,
+    roles: ['PG_OWNER', 'PG_WARDEN'],
+    execute: async (actor, args = {}) => {
+      const propertyId = await resolveScopedPropertyId(actor, args.property_id);
+      if (!propertyId) throw new Error('FORBIDDEN');
+      const day = args.day === 'tomorrow' ? 'tomorrow' : 'today';
+      const local = inAppZone(new Date(Date.now() + (day === 'tomorrow' ? 24 * 60 * 60 * 1000 : 0)));
+      const dateText = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
+      const { kitchenSignals, platesPerMeal, ruleForecast } = await import('./kitchen-forecast.js');
+      const { optedOut, ...signals } = await kitchenSignals(propertyId, dateText, db);
+      const meals = platesPerMeal(signals, ruleForecast(signals));
+      return {
+        day, date: dateText, weekday: signals.weekday,
+        on_food_plan: signals.planResidents, opted_out: optedOut,
+        meals: meals.map((meal) => ({ meal: meal.meal.toLowerCase(), expected_plates: meal.plates, extra_booked: meal.orders, if_everyone_eats: meal.cookingForAll, why: meal.why }))
+      };
     }
   },
 
