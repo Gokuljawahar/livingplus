@@ -289,7 +289,7 @@ export const postBriefingPass = async (req: Request, res: Response): Promise<any
   const user = currentUser(req);
   if (!user) return res.status(401).json({ message: 'Sign in again to continue' });
   if (!vibeLiveEnabled()) return res.status(503).json({ message: 'Voice briefing is not available right now. The written brief is above.' });
-  const scope = await accessiblePropertyIds(req, ['OWNER', 'WARDEN', 'ACCOUNTANT']);
+  const scope = await accessiblePropertyIds(req, ['OWNER', 'WARDEN', 'ACCOUNTANT', 'COOK']);
   if (!scope.length) return res.status(404).json({ message: 'There is no PG to brief you on yet' });
   res.json({ pass: issueBriefingPass(user.id) });
 };

@@ -21,3 +21,8 @@ deck_source/
 gemini_deck_source/
 innodata_deck_source/
 build2036_deck_source/
+
+# Local demo video assets
+demo_buildwithgemini/
+demo_build2036/
+demo_hybrid_ai/

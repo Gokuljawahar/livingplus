@@ -892,10 +892,10 @@ export const toolCatalogue: Record<string, ToolExecutor> = {
   },
 
   get_kitchen_headcount: {
-    description: 'How many plates the kitchen should cook for breakfast, lunch and dinner at one PG today or tomorrow: residents on the food plan, residents who opted out, extra plates already booked, and the expected plates per meal with a short reason. For the warden or kitchen-in-charge asking hands-free while cooking.',
+    description: 'How many plates the kitchen should cook for breakfast, lunch and dinner at one PG today or tomorrow: residents on the food plan, residents who opted out, extra plates already booked, and the expected plates per meal with a short reason. For the warden, cook, or kitchen-in-charge asking hands-free while cooking.',
     schema: toolArgs({ property_id: z.string(), day: z.enum(['today', 'tomorrow']).optional() }),
     requiresConfirmation: false,
-    roles: ['PG_OWNER', 'PG_WARDEN'],
+    roles: ['PG_OWNER', 'PG_WARDEN', 'PG_COOK'],
     execute: async (actor, args = {}) => {
       const propertyId = await resolveScopedPropertyId(actor, args.property_id);
       if (!propertyId) throw new Error('FORBIDDEN');

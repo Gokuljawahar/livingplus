@@ -87,7 +87,7 @@ export async function briefingFacts(userId: string): Promise<{ firstName: string
     const [user, access] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
       prisma.pGPropertyAccess.findMany({
-        where: { userId, role: { in: ['OWNER', 'WARDEN', 'ACCOUNTANT'] } },
+        where: { userId, role: { in: ['OWNER', 'WARDEN', 'ACCOUNTANT', 'COOK'] } },
         select: { propertyId: true, role: true, property: { select: { name: true } } }
       })
     ]);
@@ -189,11 +189,14 @@ export async function briefingFacts(userId: string): Promise<{ firstName: string
 /** Who the voice session acts as: the owner's own role and PGs, or null when they have no staff access. */
 export async function briefingActor(userId: string): Promise<{ actor: Actor } | null> {
   return asSystem('owner voice session reads the caller\'s own PG access', async () => {
-    const access = await prisma.pGPropertyAccess.findMany({ where: { userId, role: { in: ['OWNER', 'WARDEN'] } }, select: { propertyId: true, role: true } });
+    const access = await prisma.pGPropertyAccess.findMany({ where: { userId, role: { in: ['OWNER', 'WARDEN', 'COOK'] } }, select: { propertyId: true, role: true } });
     if (!access.length) return null;
     const owner = access.some((row) => row.role === 'OWNER');
-    const rows = access.filter((row) => (owner ? row.role === 'OWNER' : row.role === 'WARDEN'));
-    return { actor: { userId, role: owner ? 'PG_OWNER' : 'PG_WARDEN', phones: [], propertyIds: rows.map((row) => row.propertyId) } };
+    const warden = access.some((row) => row.role === 'WARDEN');
+    const targetRole = owner ? 'OWNER' : warden ? 'WARDEN' : 'COOK';
+    const actorRole = owner ? 'PG_OWNER' : warden ? 'PG_WARDEN' : 'PG_COOK';
+    const rows = access.filter((row) => row.role === targetRole);
+    return { actor: { userId, role: actorRole, phones: [], propertyIds: rows.map((row) => row.propertyId) } };
   });
 }
 
@@ -209,7 +212,7 @@ export function briefingInstruction(facts: string, canAct = false): string {
       'Catch these moments without being asked. When the speaker mentions paying someone on the spot (plumber, electrician, gas, groceries, cash or UPI), offer to log it as an expense right then, because unlogged cash spends are how PG accounts go wrong. When they mention something that affects residents now (water or power cut, lift down, pest control), offer to broadcast a short notice with the time window and what residents should do, before residents start calling. After you mention overdue rent, offer to send polite reminders so the owner does not have to chase each resident personally. When asked how many to cook, or about meals today or tomorrow, call get_kitchen_headcount and answer with plates per meal in one or two sentences.',
       'Every change is strictly two steps. First call the tool, which only prepares it and returns a read_back. Say the read_back aloud in the speaker\'s language, ask for a clear yes or no, and wait. Call confirm_action ONLY after the speaker clearly answers yes in a new turn. If they say no, want edits, or interrupt to correct you, call cancel_action and offer to prepare it again. Once confirm_action succeeds, confirm in one short spoken sentence.',
       'For high-risk financial or tenant decisions—marking rent paid, verifying KYC, approving bookings, or settling deposits—do NOT guess or improvise; call hand_off_to_workspace with target ("rent", "bookings", or "maintenance") and a short reason so the owner gets a one-tap workspace button.',
-      'Room and bed allocation is always the owner\'s decision, never chosen by guests. When asked where to place a pending stay request, share the owner allotment advice (occupancy consolidation + roommate habit fit) from the facts and call hand_off_to_workspace with target "bookings" so the owner makes the final allotment in Bed requests.',
+      'Room and bed allocation is always the owner\'s decision, never chosen by guests. When the owner is on a walk-in tour or asks where to place a pending stay request, share the owner allotment advice (occupancy consolidation + roommate habit fit) from the facts so they can close the booking on the spot, and call hand_off_to_workspace with target "bookings" so the owner makes the final allotment in Bed requests.',
       'If background noise or unclear speech leaves a room number, amount, staff name, or PG ambiguous, politely ask them to repeat that detail instead of guessing.'
     ] : [
       'You cannot change anything. If the owner asks you to do something (send a reminder, approve a request, assign a repair), say they can do it from the workspace or ask the assistant there, which will check with them before acting.'
