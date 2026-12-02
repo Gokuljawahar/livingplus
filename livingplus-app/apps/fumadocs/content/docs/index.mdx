@@ -1,0 +1,13 @@
+---
+title: LivingPlus Platform Documentation
+description: Full-stack PG & Co-living platform built on Bun, Hono, tRPC, Drizzle ORM, Better Auth, and TanStack Router.
+---
+
+Welcome to the **LivingPlus** developer documentation.
+
+## Architecture
+
+- **Backend (`apps/server`):** Hono on Bun, tRPC API, Better Auth, Vercel AI SDK (`@ai-sdk/google`), GCS storage, Cloud Scheduler cron endpoints, and WhatsApp Cloud API webhook.
+- **Database (`packages/db`):** PostgreSQL + Drizzle ORM with Cloud SQL Unix socket support.
+- **Web (`apps/web`):** TanStack Router, TanStack Query, Tailwind CSS v4, and PWA support.
+- **Mobile (`apps/native`):** Expo React Native app sharing the same tRPC & Better Auth backend.

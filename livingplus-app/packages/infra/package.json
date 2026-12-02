@@ -1,0 +1,24 @@
+{
+  "name": "@livingplus-app/infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "dev": "alchemy dev",
+    "deploy": "alchemy deploy",
+    "destroy": "alchemy destroy"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@alchemy.run/axiom": "2.0.0-beta.87",
+    "@effect/platform-bun": "4.1.7",
+    "@effect/platform-node": "4.1.7",
+    "@livingplus-app/config": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.1.7",
+    "typescript": "^6.0.3",
+    "varlock": "catalog:"
+  }
+}

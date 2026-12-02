@@ -1,0 +1,24 @@
+{
+  "name": "@livingplus-app/auth",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@better-auth/core": "1.7.29",
+    "@better-auth/drizzle-adapter": "1.7.29",
+    "@better-auth/expo": "catalog:",
+    "@livingplus-app/db": "workspace:*",
+    "better-auth": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@livingplus-app/config": "workspace:*",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,41 @@
+// Better-T-Stack project metadata
+//
+// Keep this file to use the `add` command.
+// Add addons: bunx create-better-t-stack@latest add
+//
+// Docs: https://better-t-stack.dev/docs
+// Stack Builder: https://better-t-stack.dev/new
+
+{
+  "$schema": "https://r2.better-t-stack.dev/schema.json",
+  "version": "3.49.3",
+  "createdAt": "2026-12-02T14:54:46.514Z",
+  "reproducibleCommand": "bun create better-t-stack@latest livingplus-app --frontend tanstack-router native-bare --backend hono --runtime bun --database postgres --orm drizzle --api trpc --auth better-auth --payments none --addons axiom fumadocs lefthook mcp opentui oxlint pwa skills tauri ultracite vite-plus wxt --examples ai --db-setup docker --web-deploy docker --server-deploy docker --git --package-manager bun --install",
+  "database": "postgres",
+  "orm": "drizzle",
+  "backend": "hono",
+  "runtime": "bun",
+  "frontend": ["tanstack-router", "native-bare"],
+  "addons": [
+    "axiom",
+    "fumadocs",
+    "lefthook",
+    "mcp",
+    "opentui",
+    "oxlint",
+    "pwa",
+    "skills",
+    "tauri",
+    "ultracite",
+    "vite-plus",
+    "wxt",
+  ],
+  "examples": ["ai"],
+  "auth": "better-auth",
+  "payments": "none",
+  "packageManager": "bun",
+  "dbSetup": "docker",
+  "api": "trpc",
+  "webDeploy": "docker",
+  "serverDeploy": "docker",
+}

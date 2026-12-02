@@ -1,0 +1,26 @@
+{
+  "name": "@livingplus-app/api",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.118",
+    "@livingplus-app/auth": "workspace:*",
+    "@livingplus-app/db": "workspace:*",
+    "@livingplus-app/shared": "workspace:*",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "ai": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@livingplus-app/config": "workspace:*",
+    "typescript": "^6.0.3"
+  }
+}
